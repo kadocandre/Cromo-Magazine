@@ -87,6 +87,14 @@ fieldset{margin:0 0 18px;padding:12px;border:1px solid var(--linha);border-radiu
   <div class="vistas"><button type="button" id="cancelar">Cancelar</button><button type="button" id="aplicar">Aplicar</button></div>
 </dialog>
 
+<dialog id="janelanome" aria-labelledby="titulonome">
+  <form id="formnome">
+    <p id="titulonome">Exportar definições</p>
+    <label>Nome do ficheiro <input type="text" id="nomeficheiro" maxlength="60" autocomplete="off"></label>
+    <div class="par"><button type="button" id="cancelarnome">Cancelar</button><button type="submit">Exportar</button></div>
+  </form>
+</dialog>
+
 <script type="module">
 const $ = id => document.getElementById(id);
 const cv = $('cromo'), g = cv.getContext('2d');
@@ -380,11 +388,21 @@ CAMPOS.forEach(id => $(id).addEventListener('input', guardar));
 // definições do clube: o aspeto do cromo, sem os dados do jogador
 const DEF = ['moldura','moldura2','moldura3','a1','a3','a4','a5','estilo'];
 $('exportar').addEventListener('click', () => {
+  $('nomeficheiro').value = 'definicoes-cromo';
+  $('janelanome').showModal();
+  $('nomeficheiro').select();
+});
+$('cancelarnome').addEventListener('click', () => $('janelanome').close());
+$('formnome').addEventListener('submit', ev => {
+  ev.preventDefault();
+  // tira a extensão escrita à mão e os caracteres que não são permitidos em nomes de ficheiros
+  const nome = $('nomeficheiro').value.replace(/[\\/:*?"<>|]/g, '').trim().replace(/\.json$/i, '') || 'definicoes-cromo';
+  $('janelanome').close();
   const campos = Object.fromEntries(DEF.map(id => [id, $(id).value]));
   const b = new Blob([JSON.stringify({tipo:'cromo-clube', campos})], {type:'application/json'});
   const a = document.createElement('a');
   a.href = URL.createObjectURL(b);
-  a.download = 'definicoes-cromo.json';
+  a.download = `${nome}.json`;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   $('estado').textContent = 'Definições exportadas.';

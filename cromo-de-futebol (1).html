@@ -1,0 +1,376 @@
+<!doctype html>
+<html lang="pt-PT">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cria o teu cromo</title>
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Space+Mono&family=Barlow+Condensed:ital,wght@0,500;0,800;1,800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f3f4f5;--tx:#23272b;--campo:#fff;--linha:#cdd1d6;color-scheme:light}
+*{box-sizing:border-box}
+body{margin:0;padding:24px;background:var(--bg);color:var(--tx);font:500 18px "Barlow Condensed",sans-serif}
+main{max-width:860px;margin:auto;display:grid;grid-template-columns:1fr 1.1fr;gap:32px;align-items:start}
+@media (max-width:700px){main{grid-template-columns:1fr}}
+h1{font:italic 800 44px/1 "Barlow Condensed",sans-serif;margin:0 0 20px}
+label{display:block;margin-bottom:14px}
+input,button{font:inherit;color:inherit}
+input[type=text],input[type=file]{display:block;width:100%;margin-top:4px;padding:10px;background:var(--campo);border:1px solid var(--linha);border-radius:4px}
+input[type=range]{display:block;width:100%}
+.cores{display:flex;gap:18px;flex-wrap:wrap}
+input[type=color]{display:block;width:64px;height:40px;padding:0;border:0;background:none}
+button{width:100%;padding:14px;border:0;border-radius:4px;background:var(--tx);color:var(--bg);font-weight:800;cursor:pointer}
+button:disabled{opacity:.4;cursor:default}
+canvas{width:100%;height:auto;border-radius:22px;box-shadow:0 14px 30px #0005}
+#estado{min-height:1.4em}
+dialog{width:min(640px,94vw);border:1px solid var(--linha);border-radius:8px;background:var(--bg);color:var(--tx)}
+dialog::backdrop{background:#000b}
+.vistas{display:flex;gap:16px;align-items:center;margin-bottom:12px}
+#recorte{width:55%;max-width:41vh;border-radius:0;box-shadow:none;touch-action:none;cursor:move}
+#mini{width:45%;border-radius:8px}
+/* pré-visualização sempre à vista */
+main>section:last-of-type{position:sticky;top:16px}
+#cromo{border-radius:6px;display:block;width:auto;max-width:100%;max-height:calc(100vh - 32px);margin:auto}
+@media (max-width:700px){
+  main{display:flex;flex-direction:column;align-items:stretch;gap:16px}
+  main>section:last-of-type{order:-1;top:0;z-index:2;background:var(--bg);padding:8px 0}
+  #cromo{max-height:42vh}
+}
+fieldset{margin:0 0 18px;padding:12px;border:1px solid var(--linha);border-radius:6px}
+.par{display:flex;gap:10px}
+.par button{background:none;color:var(--tx);border:1px solid var(--linha)}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+<section>
+  <h1>Cria o teu cromo</h1>
+  <label>Fotografia <input type="file" id="foto" accept="image/*"></label>
+  <button type="button" id="ajustar" disabled>Ajustar foto</button>
+  <div class="par" style="margin-top:10px"><button type="button" id="refazer" disabled>Refazer profundidade</button><button type="button" id="tirarfrente" disabled>Tirar efeito</button></div>
+  <p id="estado" role="status"></p>
+  <label>Nome <input type="text" id="nome" maxlength="28" placeholder="Nome do jogador"></label>
+  <label>Posição <input type="text" id="posicao" maxlength="22" list="posicoes" placeholder="Avançado"></label>
+  <datalist id="posicoes"><option value="Guarda-redes"><option value="Defesa"><option value="Médio"><option value="Extremo"><option value="Avançado"></datalist>
+  <label>Número <input type="text" id="numero" maxlength="2" inputmode="numeric" placeholder="10"></label>
+  <label>Foto <select id="estilo" style="display:block;width:100%;font:inherit;padding:10px"><option value="pb">Preto e branco</option><option value="cor">A cores</option></select></label>
+  <div>
+    <label>Título (nome em grande) <input type="text" id="titulo" maxlength="20" placeholder="Igual ao apelido"></label>
+    <label>Altura do título <input type="range" id="altura" min="0.4" max="1.8" step="0.01" value="1"></label>
+    <label>Texto à esquerda <input type="text" id="moldura" maxlength="24" placeholder="Época 2026/27"></label>
+    <label>Texto à direita <input type="text" id="moldura2" maxlength="24" placeholder="Igual ao da esquerda"></label>
+    <label>Texto em baixo <input type="text" id="moldura3" maxlength="24" placeholder="Igual ao da esquerda"></label>
+    <div class="cores">
+      <label>Cor do título <input type="color" id="a1" value="#c8202c"></label>
+      <label>Cor do fundo <input type="color" id="a3" value="#f6f4ef"></label>
+      <label>Texto de cima e lados <input type="color" id="a4" value="#111111"></label>
+      <label>Texto de baixo <input type="color" id="a5" value="#ffffff"></label>
+    </div>
+  </div>
+  <button id="descarregar" disabled>Descarregar cromo</button>
+  <button type="button" id="novo" style="margin-top:10px;background:none;color:var(--tx);border:1px solid var(--linha)">Começar um cromo novo</button>
+  <fieldset style="margin:18px 0 0">
+    <legend>Definições</legend>
+    <div class="par"><button type="button" id="importar">Importar</button><button type="button" id="exportar">Exportar</button></div>
+    <input type="file" id="ficheiro" accept=".json,application/json" hidden>
+  </fieldset>
+</section>
+<section><canvas id="cromo" width="744" height="1039" aria-label="Pré-visualização do cromo"></canvas></section>
+</main>
+<dialog id="janela" aria-label="Recortar fotografia">
+  <p>Arrasta a foto para a posicionar e usa o zoom.</p>
+  <div class="vistas">
+    <canvas id="recorte" width="640" height="894"></canvas>
+    <canvas id="mini" width="248" height="346" aria-label="Pré-visualização"></canvas>
+  </div>
+  <label>Zoom <input type="range" id="zoom" min="0.5" max="4" step="0.01" value="1"></label>
+  <div class="vistas"><button type="button" id="cancelar">Cancelar</button><button type="button" id="aplicar">Aplicar</button></div>
+</dialog>
+
+<script type="module">
+const $ = id => document.getElementById(id);
+const cv = $('cromo'), g = cv.getContext('2d');
+let frenteImg = null, frente = null, frenteURL = null, pessoa = null;
+
+const D = '"Barlow Condensed", "Arial Narrow", sans-serif';
+function desenhar(){
+  const cor = $('a1').value, nome = $('nome').value || 'Nome do jogador';
+  const partes = nome.trim().split(/\s+/), apelido = ($('titulo').value.trim() || partes[partes.length-1]).toUpperCase();
+  const caixa = (x,y,w,h,c,raio=0) => { g.beginPath(); g.roundRect(x,y,w,h,raio); g.fillStyle = c; g.fill(); };
+  const texto = (t,x,y,fonte,c,larg) => { g.font = fonte; g.fillStyle = c; g.textAlign = 'center'; g.fillText(t,x,y,larg); };
+  g.clearRect(0,0,744,1039);
+  g.save(); g.scale(744/640, 744/640); g.translate(-52,-130); // as medidas abaixo partem deste canto
+  // cartão
+  const x = 52, y = 130, w = 640, h = 894;
+  g.save(); g.beginPath(); g.rect(x,y,w,h); g.clip();
+  caixa(x,y,w,h,$('a3').value);
+  let livre = false; // foto com fundo transparente?
+  if(pessoa){
+    const k = pessoa.getContext('2d');
+    livre = [[2,2],[637,2],[2,430],[637,430]].some(([a,b]) => k.getImageData(a,b,1,1).data[3] < 20);
+  }
+  // título na cor escolhida; o topo das letras é fixo
+  const larg = 440, topo = y+100;
+  g.font = '300px Anton, Impact, sans-serif'; g.textAlign = 'center';
+  const m = g.measureText(apelido), alto = m.actualBoundingBoxAscent || 260;
+  const sx = larg/(m.actualBoundingBoxLeft + m.actualBoundingBoxRight); // bordas reais das letras
+  const sy = Math.min(340/alto, sx*2) * +$('altura').value; // títulos compridos ficam mais baixos
+  const base = topo + alto*sy;
+  const grande = () => {
+    g.save();
+    g.translate(372 + (m.actualBoundingBoxLeft - m.actualBoundingBoxRight)/2*sx, base);
+    g.scale(sx, sy);
+    texto(apelido,0,0,'300px Anton, Impact, sans-serif',cor); g.restore();
+  };
+  const foto = (img = pessoa) => {
+    if(!img) return;
+    g.filter = $('estilo').value === 'pb' ? 'grayscale(1)' : 'none';
+    g.drawImage(img, x, y, w, h);
+    g.filter = 'none';
+  };
+  // com a foto sem fundo: original, título e recorte por cima
+  if(frente){ foto(); grande(); foto(frente); }
+  else if(livre || !pessoa){ grande(); foto(); } else { foto(); grande(); }
+  g.letterSpacing = '2px';
+  texto([nome, $('numero').value && '#'+$('numero').value, $('posicao').value].filter(Boolean).join('  |  ').toUpperCase(), 372, y+72, '16px "Space Mono", monospace', $('a4').value, w-200);
+  g.letterSpacing = '0px';
+  // texto discreto: uma vez em cada lado e em baixo
+  const frase = ($('moldura').value || 'Época 2026/27').toUpperCase();
+  g.letterSpacing = '6px';
+  [[372,y+h-17,0,'moldura3'],[x+27,y+h/2,-Math.PI/2,'moldura'],[x+w-27,y+h/2,Math.PI/2,'moldura2']].forEach(([a,b,r,id]) => {
+    g.save(); g.translate(a,b); g.rotate(r);
+    texto($(id).value.toUpperCase() || frase,0,r ? 5 : 0,'15px "Space Mono", monospace', $(id === 'moldura3' ? 'a5' : 'a4').value, w-100);
+    g.restore();
+  });
+  g.letterSpacing = '0px';
+  g.restore();
+  g.restore();
+}
+
+
+// janela de recorte: a foto preenche sempre a janela do selo (456 x 666)
+let original = null, posto = {z:1,x:0,y:0}, novo, arrasto = null;
+const rc = $('recorte'), rg = rc.getContext('2d');
+
+function recortada(img, q, W = 640, H = 894){
+  const c = document.createElement('canvas');
+  c.width = W; c.height = H;
+  const e = Math.max(W/img.width, H/img.height) * q.z;
+  const w = img.width*e, h = img.height*e;
+  q.x = Math.max(-Math.abs(w-W)/2, Math.min(Math.abs(w-W)/2, q.x));
+  q.y = Math.max(-Math.abs(h-H)/2, Math.min(Math.abs(h-H)/2, q.y));
+  c.getContext('2d').drawImage(img, (W-w)/2+q.x, (H-h)/2+q.y, w, h);
+  return c;
+}
+function rever(){
+  const c = recortada(novo.img, novo), antes = pessoa, antesF = frente;
+  if(frenteImg) frente = recortada(frenteImg, {...novo});
+  rg.clearRect(0,0,c.width,c.height); rg.drawImage(c,0,0);
+  pessoa = c; desenhar();
+  $('mini').getContext('2d').drawImage(cv,0,0,248,346);
+  pessoa = antes; frente = antesF; desenhar();
+}
+function abrir(img, q){
+  novo = {img, ...q};
+  $('zoom').value = q.z;
+  $('janela').showModal();
+  rever();
+}
+
+$('foto').addEventListener('change', async ev => {
+  const f = ev.target.files[0];
+  if(!f) return;
+  try{
+    const img = await createImageBitmap(f);
+    abrir(img, {z:1,x:0,y:0});
+    $('estado').textContent = '';
+  }catch{
+    $('estado').textContent = 'Não consegui abrir a foto. Tenta um ficheiro JPG ou PNG.';
+  }
+  ev.target.value = '';
+});
+rc.addEventListener('pointerdown', ev => { arrasto = [ev.clientX, ev.clientY]; rc.setPointerCapture(ev.pointerId); });
+rc.addEventListener('pointermove', ev => {
+  if(!arrasto) return;
+  const e = rc.width/rc.clientWidth;
+  novo.x += (ev.clientX-arrasto[0])*e; novo.y += (ev.clientY-arrasto[1])*e;
+  arrasto = [ev.clientX, ev.clientY];
+  rever();
+});
+['pointerup','pointercancel'].forEach(t => rc.addEventListener(t, () => arrasto = null));
+$('zoom').addEventListener('input', () => { novo.z = +$('zoom').value; rever(); });
+$('cancelar').addEventListener('click', () => $('janela').close());
+$('aplicar').addEventListener('click', () => {
+  const nova = novo.img !== original;
+  original = novo.img; posto = {z:novo.z, x:novo.x, y:novo.y};
+  pessoa = recortada(original, posto);
+  if(nova) semFrente(); // o recorte antigo não serve para outra foto
+  else if(frenteImg) frente = recortada(frenteImg, {...posto});
+  fotoURL = reduzir(original,1400);
+  guardar();
+  $('janela').close();
+  $('descarregar').disabled = $('ajustar').disabled = $('refazer').disabled = false;
+  desenhar();
+  if(nova) duplicar();
+});
+function semFrente(){
+  frenteImg = frente = frenteURL = null;
+  $('tirarfrente').disabled = true;
+}
+function porFrente(img){
+  frenteImg = img; frente = recortada(img, {...posto});
+  $('tirarfrente').disabled = false;
+}
+// efeito de profundidade: recorta uma cópia da foto (no próprio browser) e põe-na à frente do título
+async function duplicar(){
+  const antes = original;
+  $('refazer').disabled = true;
+  $('estado').textContent = 'A criar o efeito de profundidade…';
+  try{
+    const MP = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
+    const { FilesetResolver, ImageSegmenter } = await import(MP + '/vision_bundle.mjs');
+    const seg = await ImageSegmenter.createFromOptions(await FilesetResolver.forVisionTasks(MP + '/wasm'), {
+      baseOptions: { modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_segmenter/float16/latest/selfie_segmenter.tflite' },
+      runningMode: 'IMAGE', outputConfidenceMasks: true, outputCategoryMask: false
+    });
+    const k = Math.min(1, 1400/Math.max(antes.width, antes.height));
+    const c = document.createElement('canvas');
+    c.width = Math.round(antes.width*k); c.height = Math.round(antes.height*k);
+    const x = c.getContext('2d');
+    x.drawImage(antes,0,0,c.width,c.height);
+    const res = seg.segment(c);
+    const mascara = res.confidenceMasks.at(-1).getAsFloat32Array();
+    const d = x.getImageData(0,0,c.width,c.height);
+    for(let i=0;i<mascara.length;i++) d.data[i*4+3] *= Math.max(0, Math.min(1, (mascara[i]-.3)/.4));
+    x.putImageData(d,0,0);
+    res.close(); seg.close();
+    if(original !== antes) return; // entretanto mudou a foto
+    porFrente(c); frenteURL = reduzir(c,1400);
+    desenhar(); guardar();
+    $('estado').textContent = '';
+  }catch(err){
+    console.error(err);
+    $('estado').textContent = 'Não consegui criar o efeito. Erro: ' + (err?.message || err?.type || String(err));
+  }finally{
+    $('refazer').disabled = false;
+  }
+}
+$('refazer').addEventListener('click', duplicar);
+$('tirarfrente').addEventListener('click', () => { semFrente(); desenhar(); guardar(); });
+$('ajustar').addEventListener('click', () => abrir(original, posto));
+
+['nome','titulo','altura','moldura','moldura2','moldura3','a1','a3','a4','a5','posicao','numero','estilo'].forEach(id => $(id).addEventListener('input', desenhar));
+
+$('descarregar').addEventListener('click', () => cv.toBlob(b => {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(b);
+  a.download = `cromo-${$('nome').value || 'jogador'}.png`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}));
+
+// memória do último cromo (fica guardada neste browser)
+const CHAVE = 'ultimo-cromo', CAMPOS = ['titulo','altura','moldura','moldura2','moldura3','a1','a3','a4','a5','nome','posicao','numero','estilo'];
+let fotoURL = null;
+
+function reduzir(img, max){
+  const w = img.width || 300, h = img.height || 300, e = Math.min(1, max/Math.max(w,h));
+  const c = document.createElement('canvas');
+  c.width = Math.round(w*e); c.height = Math.round(h*e);
+  c.getContext('2d').drawImage(img,0,0,c.width,c.height);
+  return c.toDataURL('image/webp', .9);
+}
+function bd(modo, acao){
+  return new Promise((ok, erro) => {
+    const p = indexedDB.open(CHAVE, 1);
+    p.onupgradeneeded = () => p.result.createObjectStore('d');
+    p.onerror = () => erro(p.error);
+    p.onsuccess = () => {
+      const t = p.result.transaction('d', modo), q = acao(t.objectStore('d'));
+      t.oncomplete = () => { p.result.close(); ok(q.result); };
+      t.onerror = t.onabort = () => { p.result.close(); erro(t.error); };
+    };
+  });
+}
+const armazem = window.storage ? {
+  ler: async () => (await window.storage.get(CHAVE, false)).value,
+  escrever: v => window.storage.set(CHAVE, v, false),
+  apagar: () => window.storage.delete(CHAVE, false)
+} : {
+  ler: () => bd('readonly', o => o.get(CHAVE)),
+  escrever: v => bd('readwrite', o => o.put(v, CHAVE)),
+  apagar: () => bd('readwrite', o => o.delete(CHAVE))
+};
+let podeGuardar = true;
+async function guardar(){
+  if(!podeGuardar) return;
+  try{
+    const campos = Object.fromEntries(CAMPOS.map(id => [id, $(id).value]));
+    await armazem.escrever(JSON.stringify({campos, posto, fotoURL, frenteURL}));
+  }catch{
+    $('estado').textContent = 'Este browser não permitiu guardar o cromo. Descarrega o PNG para não o perderes.';
+  }
+}
+const abrirImagem = url => new Promise((ok, erro) => {
+  const img = new Image();
+  img.onload = () => ok(img); img.onerror = erro; img.src = url;
+});
+async function recuperar(){
+  try{
+    let texto;
+    try{ texto = await armazem.ler(); }
+    catch(err){ if(err.code === 'read_failed'){ podeGuardar = false; $('estado').textContent = 'Não consegui ler o cromo guardado. Recarrega a página.'; } }
+    if(!texto) try{ texto = localStorage.getItem(CHAVE); }catch{} // versão anterior
+    const d = JSON.parse(texto || 'null');
+    if(!d) return;
+    CAMPOS.forEach(id => { if(d.campos[id] != null) $(id).value = d.campos[id]; });
+    if(d.fotoURL){
+      fotoURL = d.fotoURL; posto = d.posto;
+      original = await abrirImagem(fotoURL);
+      pessoa = recortada(original, posto);
+      if(d.frenteURL){ frenteURL = d.frenteURL; porFrente(await abrirImagem(frenteURL)); }
+      $('descarregar').disabled = $('ajustar').disabled = $('refazer').disabled = false;
+    }
+    desenhar();
+  }catch{ /* sem cromo guardado ou sem acesso: começa do zero */ }
+}
+CAMPOS.forEach(id => $(id).addEventListener('input', guardar));
+
+// definições do clube: o aspeto do cromo, sem os dados do jogador
+const DEF = ['moldura','moldura2','moldura3','a1','a3','a4','a5','estilo'];
+$('exportar').addEventListener('click', () => {
+  const campos = Object.fromEntries(DEF.map(id => [id, $(id).value]));
+  const b = new Blob([JSON.stringify({tipo:'cromo-clube', campos})], {type:'application/json'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(b);
+  a.download = 'definicoes-cromo.json';
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  $('estado').textContent = 'Definições exportadas.';
+});
+$('importar').addEventListener('click', () => $('ficheiro').click());
+$('ficheiro').addEventListener('change', async ev => {
+  const f = ev.target.files[0];
+  ev.target.value = '';
+  if(!f) return;
+  try{
+    const d = JSON.parse(await f.text());
+    if(d.tipo !== 'cromo-clube' || !d.campos) throw new Error();
+    DEF.forEach(id => { if(d.campos[id] != null) $(id).value = d.campos[id]; });
+    desenhar(); guardar();
+    $('estado').textContent = 'Definições importadas.';
+  }catch{
+    $('estado').textContent = 'Não consegui importar. Escolhe um ficheiro .json exportado por esta página.';
+  }
+});
+$('novo').addEventListener('click', async () => {
+  try{ localStorage.removeItem(CHAVE); }catch{}
+  try{ await armazem.apagar(); }catch{}
+  location.reload();
+});
+recuperar();
+desenhar();
+['300px Anton','16px "Space Mono"','italic 800 40px "Barlow Condensed"','500 20px "Barlow Condensed"'].forEach(f => document.fonts.load(f).then(desenhar));
+</script>
+</body>
+</html>

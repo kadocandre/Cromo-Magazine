@@ -75,13 +75,13 @@ fieldset{margin:0 0 18px;padding:12px;border:1px solid var(--linha);border-radiu
     <input type="file" id="ficheiro" accept=".json,application/json" hidden>
   </fieldset>
 </section>
-<section><canvas id="cromo" width="744" height="1039" aria-label="Pré-visualização do cromo"></canvas></section>
+<section><canvas id="cromo" width="756" height="1039" aria-label="Pré-visualização do cromo"></canvas></section>
 </main>
 <dialog id="janela" aria-label="Recortar fotografia">
   <p>Arrasta a foto para a posicionar e usa o zoom.</p>
   <div class="vistas">
-    <canvas id="recorte" width="640" height="894"></canvas>
-    <canvas id="mini" width="248" height="346" aria-label="Pré-visualização"></canvas>
+    <canvas id="recorte" width="650" height="894"></canvas>
+    <canvas id="mini" width="248" height="341" aria-label="Pré-visualização"></canvas>
   </div>
   <label>Zoom <input type="range" id="zoom" min="0.5" max="4" step="0.01" value="1"></label>
   <div class="vistas"><button type="button" id="cancelar">Cancelar</button><button type="button" id="aplicar">Aplicar</button></div>
@@ -98,16 +98,16 @@ function desenhar(){
   const partes = nome.trim().split(/\s+/), apelido = ($('titulo').value.trim() || partes[partes.length-1]).toUpperCase();
   const caixa = (x,y,w,h,c,raio=0) => { g.beginPath(); g.roundRect(x,y,w,h,raio); g.fillStyle = c; g.fill(); };
   const texto = (t,x,y,fonte,c,larg) => { g.font = fonte; g.fillStyle = c; g.textAlign = 'center'; g.fillText(t,x,y,larg); };
-  g.clearRect(0,0,744,1039);
-  g.save(); g.scale(744/640, 744/640); g.translate(-52,-130); // as medidas abaixo partem deste canto
+  g.clearRect(0,0,756,1039);
+  g.save(); g.scale(1039/894, 1039/894); g.translate(-47,-130); // as medidas abaixo partem deste canto
   // cartão
-  const x = 52, y = 130, w = 640, h = 894;
+  const x = 47, y = 130, w = 650, h = 894;
   g.save(); g.beginPath(); g.rect(x,y,w,h); g.clip();
   caixa(x,y,w,h,$('a3').value);
   let livre = false; // foto com fundo transparente?
   if(pessoa){
     const k = pessoa.getContext('2d');
-    livre = [[2,2],[637,2],[2,430],[637,430]].some(([a,b]) => k.getImageData(a,b,1,1).data[3] < 20);
+    livre = [[2,2],[647,2],[2,430],[647,430]].some(([a,b]) => k.getImageData(a,b,1,1).data[3] < 20);
   }
   // título na cor escolhida; o topo das letras é fixo
   const larg = 440, topo = y+100;
@@ -152,7 +152,7 @@ function desenhar(){
 let original = null, posto = {z:1,x:0,y:0}, novo, arrasto = null;
 const rc = $('recorte'), rg = rc.getContext('2d');
 
-function recortada(img, q, W = 640, H = 894){
+function recortada(img, q, W = 650, H = 894){
   const c = document.createElement('canvas');
   c.width = W; c.height = H;
   const e = Math.max(W/img.width, H/img.height) * q.z;
@@ -167,7 +167,7 @@ function rever(){
   if(frenteImg) frente = recortada(frenteImg, {...novo});
   rg.clearRect(0,0,c.width,c.height); rg.drawImage(c,0,0);
   pessoa = c; desenhar();
-  $('mini').getContext('2d').drawImage(cv,0,0,248,346);
+  $('mini').getContext('2d').drawImage(cv,0,0,248,341);
   pessoa = antes; frente = antesF; desenhar();
 }
 function abrir(img, q){
@@ -261,13 +261,37 @@ $('ajustar').addEventListener('click', () => abrir(original, posto));
 
 ['nome','titulo','altura','moldura','moldura2','moldura3','a1','a3','a4','a5','posicao','numero','estilo'].forEach(id => $(id).addEventListener('input', desenhar));
 
-$('descarregar').addEventListener('click', () => cv.toBlob(b => {
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(b);
-  a.download = `cromo-${$('nome').value || 'jogador'}.png`;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-}));
+// escreve 300 ppp no PNG, para abrir na gráfica com 70 x 94 mm
+async function com300ppp(png){
+  const d = new Uint8Array(await png.arrayBuffer());
+  const bloco = new Uint8Array(21), v = new DataView(bloco.buffer);
+  v.setUint32(0,9);
+  bloco.set([112,72,89,115],4); // "pHYs"
+  v.setUint32(8,11811); v.setUint32(12,11811); v.setUint8(16,1); // píxeis por metro
+  let crc = -1;
+  for(const byte of bloco.subarray(4,17)){
+    crc ^= byte;
+    for(let i=0;i<8;i++) crc = crc>>>1 ^ (crc&1 ? 0xedb88320 : 0);
+  }
+  v.setUint32(17, ~crc>>>0);
+  return new Blob([d.subarray(0,33), bloco, d.subarray(33)], {type:'image/png'}); // logo a seguir ao IHDR
+}
+// PNG final: o cromo (64 x 88 mm) sem alterações + 3 mm da cor do fundo em cada lado, a 300 ppp
+$('descarregar').addEventListener('click', () => {
+  const tela = document.createElement('canvas');
+  tela.width = 827; tela.height = 1110; // 70 x 94 mm
+  const k = tela.getContext('2d');
+  k.fillStyle = $('a3').value;
+  k.fillRect(0,0,tela.width,tela.height);
+  k.drawImage(cv,35,35);
+  tela.toBlob(async b => {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(await com300ppp(b));
+    a.download = `cromo-${$('nome').value || 'jogador'}.png`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  });
+});
 
 // memória do último cromo (fica guardada neste browser)
 const CHAVE = 'ultimo-cromo', CAMPOS = ['titulo','altura','moldura','moldura2','moldura3','a1','a3','a4','a5','nome','posicao','numero','estilo'];

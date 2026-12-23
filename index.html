@@ -93,21 +93,22 @@ const cv = $('cromo'), g = cv.getContext('2d');
 let frenteImg = null, frente = null, frenteURL = null, pessoa = null;
 
 const D = '"Barlow Condensed", "Arial Narrow", sans-serif';
+const S = 32; // margem da foto para a sangria, nas unidades do cartão (650 x 894)
 function desenhar(guias){
   const cor = $('a1').value, nome = $('nome').value || 'Nome do jogador';
   const partes = nome.trim().split(/\s+/), apelido = ($('titulo').value.trim() || partes[partes.length-1]).toUpperCase();
   const caixa = (x,y,w,h,c,raio=0) => { g.beginPath(); g.roundRect(x,y,w,h,raio); g.fillStyle = c; g.fill(); };
   const texto = (t,x,y,fonte,c,larg) => { g.font = fonte; g.fillStyle = c; g.textAlign = 'center'; g.fillText(t,x,y,larg); };
-  g.fillStyle = $('a3').value; g.fillRect(0,0,827,1110); // 70 x 94 mm: a sangria é da cor do fundo
+  g.fillStyle = $('a3').value; g.fillRect(0,0,827,1110); // 70 x 94 mm: cromo de 64 x 88 mm + 3 mm de sangria
   g.save(); g.translate(35,35); g.scale(1039/894, 1039/894); g.translate(-47,-130); // as medidas abaixo partem deste canto
   // cartão
   const x = 47, y = 130, w = 650, h = 894;
-  g.save(); g.beginPath(); g.rect(x,y,w,h); g.clip();
-  caixa(x,y,w,h,$('a3').value);
+  g.save(); g.beginPath(); g.rect(x-S,y-S,w+2*S,h+2*S); g.clip();
+  caixa(x-S,y-S,w+2*S,h+2*S,$('a3').value);
   let livre = false; // foto com fundo transparente?
   if(pessoa){
     const k = pessoa.getContext('2d');
-    livre = [[2,2],[647,2],[2,430],[647,430]].some(([a,b]) => k.getImageData(a,b,1,1).data[3] < 20);
+    livre = [[2,2],[647,2],[2,430],[647,430]].some(([a,b]) => k.getImageData(a+S,b+S,1,1).data[3] < 20);
   }
   // título na cor escolhida; o topo das letras é fixo
   const larg = 440, topo = y+100;
@@ -125,7 +126,7 @@ function desenhar(guias){
   const foto = (img = pessoa) => {
     if(!img) return;
     g.filter = $('estilo').value === 'pb' ? 'grayscale(1)' : 'none';
-    g.drawImage(img, x, y, w, h);
+    g.drawImage(img, x-S, y-S, w+2*S, h+2*S);
     g.filter = 'none';
   };
   // com a foto sem fundo: original, título e recorte por cima
@@ -165,18 +166,27 @@ const rc = $('recorte'), rg = rc.getContext('2d');
 
 function recortada(img, q, W = 650, H = 894){
   const c = document.createElement('canvas');
-  c.width = W; c.height = H;
+  c.width = W+2*S; c.height = H+2*S;
   const e = Math.max(W/img.width, H/img.height) * q.z;
   const w = img.width*e, h = img.height*e;
   q.x = Math.max(-Math.abs(w-W)/2, Math.min(Math.abs(w-W)/2, q.x));
   q.y = Math.max(-Math.abs(h-H)/2, Math.min(Math.abs(h-H)/2, q.y));
-  c.getContext('2d').drawImage(img, (W-w)/2+q.x, (H-h)/2+q.y, w, h);
+  const k = c.getContext('2d'), dx = (W-w)/2+q.x, dy = (H-h)/2+q.y;
+  // onde a foto acaba mesmo no corte, a sangria é preenchida com o reflexo da margem
+  const lados = (d, t, T) => [0, ...(d <= .5 ? [-1] : []), ...(d+t >= T-.5 ? [1] : [])];
+  for(const i of lados(dx,w,W)) for(const j of lados(dy,h,H)){
+    k.save();
+    k.translate(S+dx+(i > 0 ? 2*w : 0), S+dy+(j > 0 ? 2*h : 0));
+    k.scale(i ? -1 : 1, j ? -1 : 1);
+    k.drawImage(img, 0, 0, w, h);
+    k.restore();
+  }
   return c;
 }
 function rever(){
   const c = recortada(novo.img, novo), antes = pessoa, antesF = frente;
   if(frenteImg) frente = recortada(frenteImg, {...novo});
-  rg.clearRect(0,0,c.width,c.height); rg.drawImage(c,0,0);
+  rg.clearRect(0,0,rc.width,rc.height); rg.drawImage(c,-S,-S);
   pessoa = c; desenhar();
   $('mini').getContext('2d').drawImage(cv,0,0,248,333);
   pessoa = antes; frente = antesF; desenhar();

@@ -29,7 +29,7 @@ dialog::backdrop{background:#000b}
 #mini{width:45%;border-radius:8px}
 /* pré-visualização sempre à vista */
 main>section:last-of-type{position:sticky;top:16px}
-#cromo{border-radius:6px;display:block;width:auto;max-width:100%;max-height:calc(100vh - 32px);margin:auto}
+#cromo{border-radius:0;display:block;width:auto;max-width:100%;max-height:calc(100vh - 32px);margin:auto}
 @media (max-width:700px){
   main{display:flex;flex-direction:column;align-items:stretch;gap:16px}
   main>section:last-of-type{order:-1;top:0;z-index:2;background:var(--bg);padding:8px 0}
@@ -75,13 +75,13 @@ fieldset{margin:0 0 18px;padding:12px;border:1px solid var(--linha);border-radiu
     <input type="file" id="ficheiro" accept=".json,application/json" hidden>
   </fieldset>
 </section>
-<section><canvas id="cromo" width="756" height="1039" aria-label="Pré-visualização do cromo"></canvas></section>
+<section><canvas id="cromo" width="827" height="1110" aria-label="Pré-visualização do cromo"></canvas></section>
 </main>
 <dialog id="janela" aria-label="Recortar fotografia">
   <p>Arrasta a foto para a posicionar e usa o zoom.</p>
   <div class="vistas">
     <canvas id="recorte" width="650" height="894"></canvas>
-    <canvas id="mini" width="248" height="341" aria-label="Pré-visualização"></canvas>
+    <canvas id="mini" width="248" height="333" aria-label="Pré-visualização"></canvas>
   </div>
   <label>Zoom <input type="range" id="zoom" min="0.5" max="4" step="0.01" value="1"></label>
   <div class="vistas"><button type="button" id="cancelar">Cancelar</button><button type="button" id="aplicar">Aplicar</button></div>
@@ -93,13 +93,13 @@ const cv = $('cromo'), g = cv.getContext('2d');
 let frenteImg = null, frente = null, frenteURL = null, pessoa = null;
 
 const D = '"Barlow Condensed", "Arial Narrow", sans-serif';
-function desenhar(){
+function desenhar(guias){
   const cor = $('a1').value, nome = $('nome').value || 'Nome do jogador';
   const partes = nome.trim().split(/\s+/), apelido = ($('titulo').value.trim() || partes[partes.length-1]).toUpperCase();
   const caixa = (x,y,w,h,c,raio=0) => { g.beginPath(); g.roundRect(x,y,w,h,raio); g.fillStyle = c; g.fill(); };
   const texto = (t,x,y,fonte,c,larg) => { g.font = fonte; g.fillStyle = c; g.textAlign = 'center'; g.fillText(t,x,y,larg); };
-  g.clearRect(0,0,756,1039);
-  g.save(); g.scale(1039/894, 1039/894); g.translate(-47,-130); // as medidas abaixo partem deste canto
+  g.fillStyle = $('a3').value; g.fillRect(0,0,827,1110); // 70 x 94 mm: a sangria é da cor do fundo
+  g.save(); g.translate(35,35); g.scale(1039/894, 1039/894); g.translate(-47,-130); // as medidas abaixo partem deste canto
   // cartão
   const x = 47, y = 130, w = 650, h = 894;
   g.save(); g.beginPath(); g.rect(x,y,w,h); g.clip();
@@ -145,6 +145,17 @@ function desenhar(){
   g.letterSpacing = '0px';
   g.restore();
   g.restore();
+  if(guias !== false) desenharGuias();
+}
+// linhas onde o cromo acaba e começa a sangria; só na pré-visualização, não saem no PNG
+function desenharGuias(){
+  g.save();
+  g.beginPath();
+  for(const a of [35, 791]){ g.moveTo(a,0); g.lineTo(a,1110); }
+  for(const b of [35, 1074]){ g.moveTo(0,b); g.lineTo(827,b); }
+  g.lineWidth = 2; g.strokeStyle = '#fff'; g.stroke();
+  g.setLineDash([10,8]); g.strokeStyle = '#e6007e'; g.stroke();
+  g.restore();
 }
 
 
@@ -167,7 +178,7 @@ function rever(){
   if(frenteImg) frente = recortada(frenteImg, {...novo});
   rg.clearRect(0,0,c.width,c.height); rg.drawImage(c,0,0);
   pessoa = c; desenhar();
-  $('mini').getContext('2d').drawImage(cv,0,0,248,341);
+  $('mini').getContext('2d').drawImage(cv,0,0,248,333);
   pessoa = antes; frente = antesF; desenhar();
 }
 function abrir(img, q){
@@ -276,21 +287,17 @@ async function com300ppp(png){
   v.setUint32(17, ~crc>>>0);
   return new Blob([d.subarray(0,33), bloco, d.subarray(33)], {type:'image/png'}); // logo a seguir ao IHDR
 }
-// PNG final: o cromo (64 x 88 mm) sem alterações + 3 mm da cor do fundo em cada lado, a 300 ppp
+// PNG final: igual à pré-visualização, 70 x 94 mm a 300 ppp (cromo de 64 x 88 mm + 3 mm em cada lado)
 $('descarregar').addEventListener('click', () => {
-  const tela = document.createElement('canvas');
-  tela.width = 827; tela.height = 1110; // 70 x 94 mm
-  const k = tela.getContext('2d');
-  k.fillStyle = $('a3').value;
-  k.fillRect(0,0,tela.width,tela.height);
-  k.drawImage(cv,35,35);
-  tela.toBlob(async b => {
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(await com300ppp(b));
-    a.download = `cromo-${$('nome').value || 'jogador'}.png`;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  desenhar(false); // sem guias
+  cv.toBlob(async b => {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(await com300ppp(b));
+  a.download = `cromo-${$('nome').value || 'jogador'}.png`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   });
+  desenhar(); // o toBlob já copiou a imagem; repõe as guias
 });
 
 // memória do último cromo (fica guardada neste browser)
